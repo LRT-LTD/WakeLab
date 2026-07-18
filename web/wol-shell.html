@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>WakeLab — Wake-on-LAN</title>
+
+    <style>
+        :root {
+            color-scheme: dark;
+
+            --background: #0e1319;
+            --panel: #161d25;
+            --panel-alt: #1d2630;
+            --panel-hover: #25313d;
+            --border: #303b47;
+            --border-light: #43515f;
+            --text: #eef3f8;
+            --muted: #9aa8b6;
+            --accent: #2463eb;
+            --accent-hover: #3473ff;
+            --success: #2fc276;
+            --warning: #f0ad4e;
+            --danger: #ef5350;
+            --shadow: rgba(0, 0, 0, 0.55);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: var(--background);
+            color: var(--text);
+            font-family:
+                system-ui,
+                -apple-system,
+                BlinkMacSystemFont,
+                "Segoe UI",
+                sans-serif;
+        }
+
+        button,
+        input,
+        select {
+            font: inherit;
+        }
+
+        .shell {
+            display: grid;
+            grid-template-rows: auto 1fr;
+            width: 100%;
+            height: 100%;
+        }
+
+        .tabs {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px;
+            border-bottom: 1px solid var(--border);
+            background: var(--panel);
+        }
+
+        .tabs a,
+        .tabs button {
+            appearance: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text);
+            text-decoration: none;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .tabs a:hover,
+        .tabs button:hover {
+            border-color: var(--accent);
+            background: var(--panel-hover);
+        }
+
+        .tabs .active {
+            border-color: var(--accent);
+            background: var(--accent);
+            color: #ffffff;
+        }
+
+        .tabs .spacer {
+            flex: 1;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 11px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .embedded-source {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .status-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--warning);
+            box-shadow: 0 0 0 3px rgba(240, 173, 78, 0.15);
+        }
+
+        .status-dot.running {
+            background: var(--success);
+            box-shadow: 0 0 0 3px rgba(47, 194, 118, 0.15);
+        }
+
+        .status-dot.failed {
+            background: var(--danger);
+            box-shadow: 0 0 0 3px rgba(239, 83, 80, 0.15);
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: 0;
+            background: #ffffff;
+        }
+
+        .overlay {
+            position: fixed;
+            inset: 0;
+            display: none;
+            align-items: flex-start;
+            justify-content: flex-end;
+            padding: 68px 18px 18px;
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(3px);
+            z-index: 1000;
+        }
+
+        .overlay.open {
+            display: flex;
+        }
+
+        .tools-panel {
+            width: min(940px, calc(100vw - 36px));
+            max-height: calc(100vh - 88px);
+            overflow: hidden;
+            display: grid;
+            grid-template-rows: auto auto 1fr auto;
+            border: 1px solid var(--border-light);
+            border-radius: 14px;
+            background: var(--panel);
+            box-shadow: 0 20px 60px var(--shadow);
+        }
+
+        .tools-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .tools-title {
+            margin: 0;
+            font-size: 20px;
+        }
+
+        .tools-subtitle {
+            margin: 3px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .icon-button {
+            appearance: none;
+            display: inline-grid;
+            place-items: center;
+            width: 38px;
+            height: 38px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: var(--panel-alt);
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        .ui-icon {
+            width: 18px;
+            height: 18px;
+            flex: 0 0 auto;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .icon-button .ui-icon {
+            width: 20px;
+            height: 20px;
+        }
+
+        .icon-button:hover {
+            border-color: var(--accent);
+            background: var(--panel-hover);
+        }
+
+        .tool-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--border);
+            background: var(--panel-alt);
+        }
+
+        .tool-tabs button {
+            appearance: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--panel);
+            color: var(--text);
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .tool-tabs button:hover {
+            border-color: var(--accent);
+        }
+
+        .tool-tabs button.active {
+            border-color: var(--accent);
+            background: var(--accent);
+            color: #ffffff;
+        }
+
+        .tools-content {
+            overflow-y: auto;
+            padding: 18px;
+        }
+
+        .loading,
+        .error-box,
+        .empty-box {
+            padding: 18px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--panel-alt);
+            color: var(--muted);
+        }
+
+        .error-box {
+            border-color: rgba(239, 83, 80, 0.6);
+            color: #ffb4b2;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .card {
+            position: relative;
+            min-width: 0;
+            padding: 14px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--panel-alt);
+        }
+
+        .card.status-card {
+            display: grid;
+            grid-template-columns: 40px minmax(0, 1fr);
+            gap: 12px;
+            align-items: center;
+            min-height: 92px;
+        }
+
+        .card-icon {
+            display: grid;
+            place-items: center;
+            width: 40px;
+            height: 40px;
+            border: 1px solid rgba(36, 99, 235, 0.35);
+            border-radius: 10px;
+            background: rgba(36, 99, 235, 0.12);
+            color: #b8ccff;
+        }
+
+        .card-icon.success {
+            border-color: rgba(47, 194, 118, 0.38);
+            background: rgba(47, 194, 118, 0.12);
+            color: #9ff1c4;
+        }
+
+        .card-icon.warning {
+            border-color: rgba(240, 173, 78, 0.38);
+            background: rgba(240, 173, 78, 0.12);
+            color: #ffd493;
+        }
+
+        .card-icon .ui-icon {
+            width: 21px;
+            height: 21px;
+        }
+
+        .card-body {
+            min-width: 0;
+        }
+
+        .card-label {
+            margin-bottom: 6px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .card-value {
+            font-size: 22px;
+            font-weight: 800;
+            overflow-wrap: anywhere;
+        }
+
+        .card-value.small {
+            font-size: 15px;
+        }
+
+        .card-detail {
+            margin-top: 5px;
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+        }
+
+        .section-title {
+            margin: 18px 0 10px;
+            font-size: 16px;
+        }
+
+        .data-table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 620px;
+        }
+
+        .data-table th,
+        .data-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .data-table th {
+            position: sticky;
+            top: 0;
+            background: #202a35;
+            color: #c9d5e1;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .data-table tr:last-child td {
+            border-bottom: 0;
+        }
+
+        /*
+         * Keep the final WOL status column fully visible.
+         * This prevents Candidate/Unavailable badges being clipped.
+         */
+        .data-table th:last-child,
+        .data-table td:last-child {
+            min-width: 112px;
+            width: 112px;
+            white-space: nowrap;
+            padding-right: 18px;
+        }
+
+        .data-table td:last-child .badge {
+            white-space: nowrap;
+        }
+
+        .data-table tbody tr:hover {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .badge-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .badge {
+            display: inline-flex;
+            padding: 4px 8px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: rgba(36, 99, 235, 0.12);
+            color: #b8ccff;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .badge.success {
+            background: rgba(47, 194, 118, 0.12);
+            color: #9ff1c4;
+        }
+
+        .badge.warning {
+            background: rgba(240, 173, 78, 0.12);
+            color: #ffd493;
+        }
+
+        .endpoint-list {
+            display: grid;
+            gap: 10px;
+        }
+
+        .endpoint {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 10px;
+            align-items: center;
+            padding: 11px 12px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: var(--panel-alt);
+        }
+
+        .endpoint code {
+            overflow-wrap: anywhere;
+            color: #b8ccff;
+        }
+
+        .action-button {
+            appearance: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 8px 11px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--panel);
+            color: var(--text);
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .action-button:hover {
+            border-color: var(--accent);
+            background: var(--panel-hover);
+        }
+
+        .tools-footer {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 12px 18px;
+            border-top: 1px solid var(--border);
+            background: var(--panel-alt);
+        }
+
+        .footer-status {
+            color: var(--muted);
+            font-size: 13px;
+            align-self: center;
+        }
+
+        @media (max-width: 640px) {
+            .status-pill {
+                display: none;
+            }
+
+            .embedded-source {
+                display: none;
+            }
+
+            .tabs {
+                padding: 8px;
+            }
+
+            .tabs a,
+            .tabs button {
+                padding: 9px 11px;
+            }
+
+            .overlay {
+                padding: 58px 8px 8px;
+            }
+
+            .tools-panel {
+                width: 100%;
+                max-height: calc(100vh - 66px);
+            }
+
+            .tools-header,
+            .tools-content,
+            .tools-footer {
+                padding-left: 14px;
+                padding-right: 14px;
+            }
+
+            .tool-tabs {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                padding-left: 14px;
+                padding-right: 14px;
+                scrollbar-width: thin;
+            }
+
+            .tool-tabs button {
+                flex: 0 0 auto;
+            }
+
+            .cards {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .card.status-card {
+                grid-template-columns: 34px minmax(0, 1fr);
+                gap: 10px;
+            }
+
+            .card-icon {
+                width: 34px;
+                height: 34px;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .cards {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="shell">
+        <nav class="tabs" aria-label="WakeLab modules">
+            <a class="active" href="/">
+                Wake-on-LAN
+            </a>
+
+            <a href="/inventory">
+                Inventory
+            </a>
+
+            <div class="spacer"></div>
+
+            <div
+                id="embeddedSource"
+                class="embedded-source"
+            >
+                Embedded Wake-on-LAN app: configured port
+            </div>
+
+            <div class="status-pill">
+                <span
+                    id="headerStatusDot"
+                    class="status-dot"
+                ></span>
+
+                <span id="headerStatusText">
+                    Checking API
+                </span>
+            </div>
+
+            <button
+                id="toolsButton"
+                type="button"
+                aria-haspopup="dialog"
+                aria-controls="toolsOverlay"
+            >
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"></path>
+                    <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.55v-.1A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4.1 15a1.7 1.7 0 0 0-1.5-1H2.5V10h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.34-1.88l-.06-.06L6.56 4.2l.06.06A1.7 1.7 0 0 0 8.5 4.6a1.7 1.7 0 0 0 1-1.5V3h4.05v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 18.95 9a1.7 1.7 0 0 0 1.5 1h.1v4h-.1a1.7 1.7 0 0 0-1.05 1Z"></path>
+                </svg>
+                Tools
+            </button>
+        </nav>
+
+        <iframe
+            id="wolFrame"
+            title="Original WakeLab Wake-on-LAN Dashboard"
+        ></iframe>
+    </div>
+
+    <div
+        id="toolsOverlay"
+        class="overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="toolsTitle"
+    >
+        <div class="tools-panel">
+            <header class="tools-header">
+                <div>
+                    <h2
+                        id="toolsTitle"
+                        class="tools-title"
+                    >
+                        WakeLab Tools
+                    </h2>
+
+                    <p class="tools-subtitle">
+                        System information, diagnostics and API tools
+                    </p>
+                </div>
+
+                <button
+                    id="closeToolsButton"
+                    class="icon-button"
+                    type="button"
+                    aria-label="Close WakeLab Tools"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 6 12 12M18 6 6 18"></path>
+                    </svg>
+                </button>
+            </header>
+
+            <nav
+                class="tool-tabs"
+                aria-label="WakeLab Tools sections"
+            >
+                <button
+                    type="button"
+                    data-view="status"
+                    class="active"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5"></path></svg>
+                    System
+                </button>
+
+                <button
+                    type="button"
+                    data-view="summary"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"></path></svg>
+                    Summary
+                </button>
+
+                <button
+                    type="button"
+                    data-view="services"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h8M6 10h12M8 14h8M10 18h4"></path><circle cx="4" cy="10" r="1"></circle><circle cx="20" cy="10" r="1"></circle></svg>
+                    Services
+                </button>
+
+                <button
+                    type="button"
+                    data-view="network"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="M12 7v4M6.7 16.5 11 12M17.3 16.5 13 12"></path></svg>
+                    Network
+                </button>
+
+                <button
+                    type="button"
+                    data-view="wol"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8 15a4 4 0 0 1 8 0"></path><circle cx="12" cy="19" r="1"></circle></svg>
+                    WOL Candidates
+                </button>
+
+                <button
+                    type="button"
+                    data-view="api"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"></path></svg>
+                    API
+                </button>
+            </nav>
+
+            <main
+                id="toolsContent"
+                class="tools-content"
+            >
+                <div class="loading">
+                    Loading WakeLab status…
+                </div>
+            </main>
+
+            <footer class="tools-footer">
+                <span
+                    id="toolsFooterStatus"
+                    class="footer-status"
+                >
+                    Ready
+                </span>
+
+                <button
+                    id="refreshToolsButton"
+                    class="action-button"
+                    type="button"
+                >
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6"></path></svg>
+                    Refresh
+                </button>
+            </footer>
+        </div>
+    </div>
+
+    <script>
+        "use strict";
+
+        const frame = document.getElementById("wolFrame");
+        const overlay = document.getElementById("toolsOverlay");
+        const content = document.getElementById("toolsContent");
+        const footerStatus = document.getElementById(
+            "toolsFooterStatus"
+        );
+        const headerStatusDot = document.getElementById(
+            "headerStatusDot"
+        );
+        const headerStatusText = document.getElementById(
+            "headerStatusText"
+        );
+        const embeddedSource = document.getElementById(
+            "embeddedSource"
+        );
+
+        let currentView = "status";
+
+        async function configureFrame() {
+            try {
+                const publicConfig = await fetchJson("/api/config");
+                const appPort = Number(publicConfig.app_port);
+
+                if (
+                    !Number.isInteger(appPort) ||
+                    appPort < 1 ||
+                    appPort > 65535
+                ) {
+                    throw new Error("Invalid embedded application port");
+                }
+
+                const frameUrl = new URL(window.location.href);
+                frameUrl.port = String(appPort);
+                frameUrl.pathname = "/";
+                frameUrl.search = "";
+                frameUrl.hash = "";
+                frame.src = frameUrl.toString();
+                embeddedSource.textContent =
+                    `Embedded Wake-on-LAN app: port ${appPort}`;
+            } catch (error) {
+                embeddedSource.textContent =
+                    "Embedded Wake-on-LAN app: unavailable";
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#039;");
+        }
+
+        function iconSvg(name) {
+            const paths = {
+                activity: '<path d="M4 12h3l2-6 4 12 2-6h5"></path>',
+                version: '<path d="M12 3 4 7v10l8 4 8-4V7l-8-4ZM4 7l8 4 8-4M12 11v10"></path>',
+                devices: '<path d="M4 5h16v11H4zM8 20h8M12 16v4"></path>',
+                inventory: '<path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h4"></path>',
+                services: '<path d="M8 6h8M6 10h12M8 14h8M10 18h4"></path>',
+                network: '<circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="M12 7v4M6.7 16.5 11 12M17.3 16.5 13 12"></path>',
+                link: '<path d="M10 13a4 4 0 0 0 5.65.05l2.4-2.4A4 4 0 0 0 12.4 5l-1.38 1.38M14 11a4 4 0 0 0-5.65-.05l-2.4 2.4A4 4 0 0 0 11.6 19l1.38-1.38"></path>',
+                wol: '<path d="M5 12a7 7 0 0 1 14 0M8 15a4 4 0 0 1 8 0"></path><circle cx="12" cy="19" r="1"></circle>',
+                api: '<path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"></path>',
+                lock: '<rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path>',
+                clock: '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>'
+            };
+
+            return `<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.activity}</svg>`;
+        }
+
+        function statusCard(label, value, icon, detail, tone = "", small = false) {
+            return `
+                <div class="card status-card">
+                    <div class="card-icon ${tone}">${iconSvg(icon)}</div>
+                    <div class="card-body">
+                        <div class="card-label">${escapeHtml(label)}</div>
+                        <div class="card-value${small ? " small" : ""}">${value}</div>
+                        ${detail ? `<div class="card-detail">${escapeHtml(detail)}</div>` : ""}
+                    </div>
+                </div>
+            `;
+        }
+
+        function formatDate(value) {
+            if (!value) {
+                return "-";
+            }
+
+            const date = new Date(value);
+
+            if (Number.isNaN(date.getTime())) {
+                return escapeHtml(value);
+            }
+
+            return date.toLocaleString();
+        }
+
+        async function fetchJson(path) {
+            const response = await fetch(path, {
+                cache: "no-store"
+            });
+
+            if (!response.ok) {
+                throw new Error(
+                    `${response.status} ${response.statusText}`
+                );
+            }
+
+            return response.json();
+        }
+
+        function setHeaderStatus(status) {
+            headerStatusDot.classList.remove(
+                "running",
+                "failed"
+            );
+
+            if (status.status === "running") {
+                headerStatusDot.classList.add("running");
+                headerStatusText.textContent =
+                    `API Running · ${status.device_count} devices`;
+            } else {
+                headerStatusDot.classList.add("failed");
+                headerStatusText.textContent =
+                    "API Degraded";
+            }
+        }
+
+        async function updateHeaderStatus() {
+            try {
+                const status = await fetchJson("/api/status");
+                setHeaderStatus(status);
+            } catch (error) {
+                headerStatusDot.classList.remove("running");
+                headerStatusDot.classList.add("failed");
+                headerStatusText.textContent = "API Unavailable";
+            }
+        }
+
+        function showLoading(label) {
+            content.innerHTML =
+                `<div class="loading">Loading ${escapeHtml(label)}…</div>`;
+        }
+
+        function showError(error) {
+            content.innerHTML =
+                `<div class="error-box">` +
+                `<strong>Unable to load this section.</strong><br>` +
+                `${escapeHtml(error.message)}` +
+                `</div>`;
+
+            footerStatus.textContent = "Load failed";
+        }
+
+        function renderStatus(data) {
+            const stateClass =
+                data.status === "running"
+                    ? "success"
+                    : "warning";
+
+            content.innerHTML = `
+                <div class="cards">
+                    ${statusCard(
+                        "API Status",
+                        `<span class="badge ${stateClass}">${escapeHtml(data.status)}</span>`,
+                        "activity",
+                        "Current API health",
+                        stateClass
+                    )}
+                    ${statusCard("Version", escapeHtml(data.version), "version", "WakeLab release")}
+                    ${statusCard("Devices", escapeHtml(data.device_count), "devices", "Available in inventory")}
+                    ${statusCard(
+                        "Inventory",
+                        data.inventory_loaded ? "Loaded" : "Not loaded",
+                        "inventory",
+                        data.inventory_exists ? "Source file available" : "Source file unavailable",
+                        data.inventory_loaded ? "success" : "warning",
+                        true
+                    )}
+                </div>
+
+                <h3 class="section-title">System details</h3>
+
+                <div class="data-table-wrap">
+                    <table class="data-table">
+                        <tbody>
+                            <tr>
+                                <th>Inventory file</th>
+                                <td>${escapeHtml(data.inventory_file)}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Inventory exists</th>
+                                <td>${data.inventory_exists ? "Yes" : "No"}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Inventory size</th>
+                                <td>${escapeHtml(data.inventory_size_bytes)} bytes</td>
+                            </tr>
+
+                            <tr>
+                                <th>Schema version</th>
+                                <td>${escapeHtml(data.inventory_schema_version)}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Last loaded</th>
+                                <td>${formatDate(data.last_loaded_at)}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Server time</th>
+                                <td>${formatDate(data.server_time)}</td>
+                            </tr>
+
+                            <tr>
+                                <th>Last error</th>
+                                <td>${escapeHtml(data.last_error || "None")}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function renderSummary(data) {
+            const cards = [
+                ["Devices", data.devices, "devices", "Total discovered"],
+                ["Named devices", data.named_devices, "inventory", "Resolved names"],
+                ["Unnamed devices", data.unnamed_devices, "inventory", "Awaiting a name"],
+                ["Devices with MAC", data.devices_with_mac, "network", "Hardware addresses"],
+                ["NetBIOS devices", data.netbios_devices, "network", "NetBIOS detected"],
+                ["mDNS devices", data.mdns_devices, "network", "mDNS detected"],
+                ["Devices with services", data.devices_with_services, "services", "Services detected"],
+                ["WOL candidates", data.wol_candidates, "wol", "Eligible devices"]
+            ];
+
+            content.innerHTML = `
+                <div class="cards">
+                    ${cards.map(([label, value, icon, detail]) =>
+                        statusCard(label, escapeHtml(value), icon, detail)
+                    ).join("")}
+                </div>
+
+                ${statusCard("Generated", formatDate(data.generated_at), "clock", "Summary timestamp", "", true)}
+            `;
+        }
+
+        function renderServices(data) {
+            const rows = data.services.map(service => `
+                <tr>
+                    <td>
+                        <strong>
+                            ${escapeHtml(service.service)}
+                        </strong>
+                    </td>
+
+                    <td>
+                        ${escapeHtml(service.device_count)}
+                    </td>
+
+                    <td>
+                        <div class="badge-list">
+                            ${service.devices.map(device => `
+                                <span class="badge">
+                                    ${escapeHtml(
+                                        device.preferred_name !== "-"
+                                            ? device.preferred_name
+                                            : device.ip
+                                    )}
+                                </span>
+                            `).join("")}
+                        </div>
+                    </td>
+                </tr>
+            `).join("");
+
+            content.innerHTML = `
+                <div class="cards">
+                    ${statusCard("Service types", escapeHtml(data.service_count), "services", "Distinct services detected")}
+                </div>
+
+                <div class="data-table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Service</th>
+                                <th>Devices</th>
+                                <th>Hosts</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            ${rows}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function renderNetwork(data) {
+            const rows = data.nodes.map(node => `
+                <tr>
+                    <td>${escapeHtml(node.ip)}</td>
+                    <td>${escapeHtml(node.hostname)}</td>
+                    <td>${escapeHtml(node.mac)}</td>
+                    <td>${escapeHtml(node.vendor)}</td>
+                    <td>
+                        <div class="badge-list">
+                            ${(node.services || []).map(service => `
+                                <span class="badge">
+                                    ${escapeHtml(service)}
+                                </span>
+                            `).join("") || "-"}
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge ${
+                            node.wol_candidate
+                                ? "success"
+                                : "warning"
+                        }">
+                            ${
+                                node.wol_candidate
+                                    ? "Candidate"
+                                    : "Unavailable"
+                            }
+                        </span>
+                    </td>
+                </tr>
+            `).join("");
+
+            content.innerHTML = `
+                <div class="cards">
+                    ${statusCard("Network", escapeHtml(data.network), "network", "Active network range", "", true)}
+                    ${statusCard("Nodes", escapeHtml(data.node_count), "devices", "Mapped devices")}
+                    ${statusCard("Connections", escapeHtml((data.edges || []).length), "link", "Mapped relationships")}
+                </div>
+
+                <div class="data-table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>IP</th>
+                                <th>Hostname</th>
+                                <th>MAC</th>
+                                <th>Vendor</th>
+                                <th>Services</th>
+                                <th>WOL</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            ${rows}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function renderWol(data) {
+            const rows = data.devices.map(device => `
+                <tr>
+                    <td>${escapeHtml(device.ip)}</td>
+                    <td>${escapeHtml(device.preferred_name)}</td>
+                    <td>${escapeHtml(device.mac)}</td>
+                    <td>${escapeHtml(device.vendor)}</td>
+                    <td>
+                        <div class="badge-list">
+                            ${(device.services || []).map(service => `
+                                <span class="badge">
+                                    ${escapeHtml(service)}
+                                </span>
+                            `).join("") || "-"}
+                        </div>
+                    </td>
+                </tr>
+            `).join("");
+
+            content.innerHTML = `
+                <div class="cards">
+                    ${statusCard("WOL candidates", escapeHtml(data.count), "wol", "Devices ready for Wake-on-LAN", "success")}
+                </div>
+
+                <div class="card">
+                    <div class="card-label">Important</div>
+                    <div class="card-value small">
+                        ${escapeHtml(data.note)}
+                    </div>
+                </div>
+
+                <h3 class="section-title">Candidate devices</h3>
+
+                <div class="data-table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>IP</th>
+                                <th>Name</th>
+                                <th>MAC</th>
+                                <th>Vendor</th>
+                                <th>Services</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            ${rows}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function renderApi(data) {
+            const endpoints = Object.entries(data.endpoints);
+
+            content.innerHTML = `
+                <div class="cards">
+                    ${statusCard("Application", escapeHtml(data.application), "api", "API service", "", true)}
+                    ${statusCard("Version", escapeHtml(data.version), "version", "API release")}
+                    ${statusCard(
+                        "Mode",
+                        data.read_only ? "Read only" : "Read/write",
+                        "lock",
+                        data.read_only ? "Data is protected" : "Changes are enabled",
+                        data.read_only ? "success" : "warning",
+                        true
+                    )}
+                </div>
+
+                <h3 class="section-title">API endpoints</h3>
+
+                <div class="endpoint-list">
+                    ${endpoints.map(([name, path]) => `
+                        <div class="endpoint">
+                            <div>
+                                <strong>${escapeHtml(name)}</strong><br>
+                                <code>${escapeHtml(path)}</code>
+                            </div>
+
+                            <button
+                                class="action-button"
+                                type="button"
+                                data-copy="${escapeHtml(path)}"
+                            >
+                                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>
+                                <span data-copy-label>Copy</span>
+                            </button>
+                        </div>
+                    `).join("")}
+                </div>
+
+                <h3 class="section-title">Raw API</h3>
+
+                <div class="endpoint">
+                    <code>${escapeHtml(window.location.origin + "/api")}</code>
+
+                    <button
+                        class="action-button"
+                        type="button"
+                        data-open="/api"
+                    >
+                        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8"></path><path d="M17 13v6H5V7h6"></path></svg>
+                        Open
+                    </button>
+                </div>
+            `;
+        }
+
+        async function loadView(view) {
+            currentView = view;
+
+            document.querySelectorAll(
+                ".tool-tabs button"
+            ).forEach(button => {
+                button.classList.toggle(
+                    "active",
+                    button.dataset.view === view
+                );
+            });
+
+            const paths = {
+                status: "/api/status",
+                summary: "/api/summary",
+                services: "/api/services",
+                network: "/api/network-map",
+                wol: "/api/wol",
+                api: "/api"
+            };
+
+            showLoading(view);
+            footerStatus.textContent = "Loading…";
+
+            try {
+                const data = await fetchJson(paths[view]);
+
+                if (view === "status") {
+                    renderStatus(data);
+                    setHeaderStatus(data);
+                } else if (view === "summary") {
+                    renderSummary(data);
+                } else if (view === "services") {
+                    renderServices(data);
+                } else if (view === "network") {
+                    renderNetwork(data);
+                } else if (view === "wol") {
+                    renderWol(data);
+                } else if (view === "api") {
+                    renderApi(data);
+                }
+
+                footerStatus.textContent =
+                    `Updated ${new Date().toLocaleTimeString()}`;
+            } catch (error) {
+                showError(error);
+            }
+        }
+
+        function openTools() {
+            overlay.classList.add("open");
+            loadView(currentView);
+        }
+
+        function closeTools() {
+            overlay.classList.remove("open");
+        }
+
+        function fallbackCopyText(value) {
+            const textArea = document.createElement("textarea");
+            const activeElement = document.activeElement;
+
+            textArea.value = value;
+            textArea.setAttribute("readonly", "");
+            textArea.style.position = "fixed";
+            textArea.style.inset = "0 auto auto 0";
+            textArea.style.opacity = "0";
+            textArea.style.pointerEvents = "none";
+
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            textArea.setSelectionRange(0, textArea.value.length);
+
+            let copied = false;
+
+            try {
+                copied = document.execCommand("copy");
+            } catch (error) {
+                copied = false;
+            } finally {
+                textArea.remove();
+
+                if (activeElement instanceof HTMLElement) {
+                    activeElement.focus();
+                }
+            }
+
+            return copied;
+        }
+
+        function showCopyFeedback(button, message) {
+            const label = button.querySelector("[data-copy-label]");
+
+            if (!label) {
+                return;
+            }
+
+            window.clearTimeout(Number(button.dataset.copyTimer));
+            label.textContent = message;
+
+            const timer = window.setTimeout(() => {
+                label.textContent = "Copy";
+                delete button.dataset.copyTimer;
+            }, 1800);
+
+            button.dataset.copyTimer = String(timer);
+        }
+
+        async function copyText(text, button) {
+            const value = text.startsWith("http")
+                ? text
+                : window.location.origin + text;
+
+            let copied = false;
+
+            try {
+                if (
+                    window.isSecureContext &&
+                    navigator.clipboard &&
+                    typeof navigator.clipboard.writeText === "function"
+                ) {
+                    await navigator.clipboard.writeText(value);
+                    copied = true;
+                } else {
+                    copied = fallbackCopyText(value);
+                }
+            } catch (error) {
+                copied = fallbackCopyText(value);
+            }
+
+            if (copied) {
+                showCopyFeedback(button, "Copied");
+                footerStatus.textContent = "Copied to clipboard";
+            } else {
+                showCopyFeedback(button, "Copy failed");
+                footerStatus.textContent = "Copy failed";
+            }
+        }
+
+        document.getElementById(
+            "toolsButton"
+        ).addEventListener("click", openTools);
+
+        document.getElementById(
+            "closeToolsButton"
+        ).addEventListener("click", closeTools);
+
+        document.getElementById(
+            "refreshToolsButton"
+        ).addEventListener(
+            "click",
+            () => loadView(currentView)
+        );
+
+        document.querySelectorAll(
+            ".tool-tabs button"
+        ).forEach(button => {
+            button.addEventListener("click", () => {
+                loadView(button.dataset.view);
+            });
+        });
+
+        overlay.addEventListener("click", event => {
+            if (event.target === overlay) {
+                closeTools();
+            }
+        });
+
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+                closeTools();
+            }
+        });
+
+        content.addEventListener("click", event => {
+            const copyButton = event.target.closest(
+                "[data-copy]"
+            );
+
+            if (copyButton) {
+                copyText(copyButton.dataset.copy, copyButton);
+                return;
+            }
+
+            const openButton = event.target.closest(
+                "[data-open]"
+            );
+
+            if (openButton) {
+                window.open(
+                    openButton.dataset.open,
+                    "_blank",
+                    "noopener"
+                );
+            }
+        });
+
+        configureFrame();
+        updateHeaderStatus();
+
+        window.setInterval(
+            updateHeaderStatus,
+            30000
+        );
+    </script>
+</body>
+</html>

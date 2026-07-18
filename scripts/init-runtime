@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Create empty WakeLab runtime state without scanning the network."""
+import json
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from eventlog import init_db
+from wakelab.config.loader import get_data_dir, load_config
+config = load_config()
+data_dir = get_data_dir(config)
+scan_dir = data_dir / "scans"
+log_dir = data_dir / "logs"
+scan_dir.mkdir(parents=True, exist_ok=True)
+log_dir.mkdir(parents=True, exist_ok=True)
+inventory = scan_dir / config.get("inventory_file", "wakelab-master-inventory.json")
+if not inventory.exists():
+    inventory.write_text(
+        json.dumps({"schema_version": 1, "generated_at": None, "devices": []}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+database = init_db()
+print(f"Runtime data initialized: {data_dir}")
+print(f"Empty inventory ready: {inventory}")
+print(f"Event database ready: {database}")

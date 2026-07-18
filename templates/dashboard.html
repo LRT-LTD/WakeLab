@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>WakeLab</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <main class="page">
+        <header class="topbar">
+            <div>
+                <h1>WakeLab</h1>
+                <p>Systemd-free Homelab Wake-on-LAN Dashboard</p>
+            </div>
+            <div class="version">{{ config.app_version }}</div>
+        </header>
+
+        <section class="status-grid">
+            <div class="card"><h2>Host</h2><p>{{ config.host_ip }}</p></div>
+            <div class="card"><h2>Mode</h2><p>Manual</p></div>
+            <div class="card"><h2>Init</h2><p>No systemd</p></div>
+            <div class="card"><h2>Port</h2><p>{{ config.app_port }}</p></div>
+        </section>
+
+        <nav class="tabs">
+            <button onclick="showTab('dashboard')" class="tab-button active">Dashboard</button>
+            <button onclick="showTab('scan')" class="tab-button">Live Network Scan</button>
+            <button onclick="showTab('events')" class="tab-button">Recent Event Log</button>
+            <button onclick="showTab('map')" class="tab-button">Live Network Map</button>
+        </nav>
+
+        <section id="dashboard" class="tab-content active">
+            {% if result %}
+            <section class="panel">
+                <h2>Last Result</h2>
+                <pre>{{ result }}</pre>
+            </section>
+            {% endif %}
+
+            <section class="panel">
+                <h2>Ping Test</h2>
+                <form method="post" action="/ping">
+                    <label>IP Address</label>
+                    <input type="text" name="ip" value="{{ config.default_ping_ip or '' }}">
+                    <button type="submit">Ping</button>
+                </form>
+            </section>
+
+            <section class="panel">
+                <h2>Wake-on-LAN Test</h2>
+                <form method="post" action="/wake">
+                    <label>MAC Address</label>
+                    <input type="text" name="mac" placeholder="AA:BB:CC:DD:EE:FF">
+
+                    <label>Broadcast</label>
+                    <input type="text" name="broadcast" value="{{ config.default_broadcast }}">
+
+                    <label>Port</label>
+                    <input type="text" name="port" value="{{ config.default_wol_port }}">
+
+                    <button type="submit">Send Magic Packet</button>
+                </form>
+            </section>
+        </section>
+
+        <section id="scan" class="tab-content">
+            <section class="panel">
+                <h2>Live Network Scan</h2>
+                <p>On-demand scan of {{ config.default_subnet }}.</p>
+                <p>Results are temporary and are not saved as inventory.</p>
+
+                <form method="post" action="/scan">
+                    <button type="submit">Scan Network</button>
+                </form>
+            </section>
+
+            {% if latest_scan %}
+            <section class="panel">
+                <h2>Latest Scan</h2>
+                <p><strong>Updated:</strong> {{ latest_scan.updated_at }}</p>
+                <p><strong>Subnet:</strong> {{ latest_scan.result.subnet }}</p>
+                <p><strong>Hosts Found:</strong> {{ latest_scan.result.hosts_found }}</p>
+                <p><strong>Elapsed:</strong> {{ latest_scan.result.elapsed }} seconds</p>
+
+                <table>
+                    <tr>
+                        <th>IP Address</th>
+                        <th>Hostname</th>
+                        <th>MAC Address</th>
+                        <th>Vendor</th>
+                        <th>Status</th>
+                        <th>Response</th>
+                    </tr>
+                    {% for host in latest_scan.result.online %}
+                    <tr>
+                        <td>{{ host.ip }}</td>
+                        <td>{{ host.hostname }}</td>
+                        <td>{{ host.mac }}</td>
+                        <td>{{ host.vendor or "-" }}</td>
+                        <td>Online</td>
+                        <td>{{ host.response_ms }} ms</td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            </section>
+            {% else %}
+            <section class="panel">
+                <h2>Latest Scan</h2>
+                <p>No live scan has been run in this session.</p>
+            </section>
+            {% endif %}
+        </section>
+
+        <section id="events" class="tab-content">
+            <section class="panel">
+                <h2>Recent Event Log</h2>
+                {% if events %}
+                    <table>
+                        <tr>
+                            <th>Time</th>
+                            <th>Type</th>
+                            <th>Message</th>
+                        </tr>
+                        {% for event in events %}
+                        <tr>
+                            <td>{{ event.created_at }}</td>
+                            <td>{{ event.event_type }}</td>
+                            <td>{{ event.message }}</td>
+                        </tr>
+                        {% endfor %}
+                    </table>
+                {% else %}
+                    <p>No events yet.</p>
+                {% endif %}
+            </section>
+        </section>
+
+        <section id="map" class="tab-content">
+            <section class="panel">
+                <h2>Live Network Map</h2>
+                <p>Visual map of the latest live scan results.</p>
+                <p>This is scan-based, not inventory-based.</p>
+
+                {% if latest_scan %}
+                <div class="map-summary">
+                    <strong>Latest Scan:</strong> {{ latest_scan.updated_at }}
+                    |
+                    <strong>Hosts:</strong> {{ latest_scan.result.hosts_found }}
+                    |
+                    <strong>Subnet:</strong> {{ latest_scan.result.subnet }}
+                </div>
+
+                <div class="map-filters">
+                    <button type="button" onclick="filterMap('all')">All</button>
+                    <button type="button" onclick="filterMap('known')">Vendor Identified</button>
+                    <button type="button" onclick="filterMap('unknown')">Unknown Devices</button>
+                    <button type="button" onclick="filterMap('slow')">High Latency</button>
+                </div>
+
+                {% if config.gateway_ip %}
+                <div class="map-section">
+                    <h3>Router / Gateway</h3>
+                    <div class="map-row-item map-item known">
+                        <span class="map-vendor">Router / Gateway</span>
+                        <span class="map-ip">{{ config.gateway_ip }}</span>
+                        <span class="map-mac">-</span>
+                        <span class="map-vendor">-</span>
+                        <span class="map-latency">-</span>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="map-section">
+                    <h3>WakeLab Host</h3>
+                    {% for host in latest_scan.result.online %}
+                        {% if host.ip == config.host_ip %}
+                        <div class="map-row-item map-item known">
+                            <span class="map-vendor">{{ host.hostname or "WakeLab Host" }}</span>
+                            <span class="map-ip">{{ host.ip }}</span>
+                            <span class="map-mac">{{ host.mac or "-" }}</span>
+                            <span class="map-vendor">{{ host.vendor or "-" }}</span>
+                            <span class="map-latency">{{ host.response_ms }} ms</span>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+
+                <div class="map-section">
+                    <h3>Hosts</h3>
+                    {% for host in latest_scan.result.online %}
+                        {% if host.ip != config.gateway_ip and host.ip != config.host_ip and host.hostname %}
+                        <div class="map-row-item map-item known {% if host.response_ms > 100 %}slow{% endif %}">
+                            <span class="map-vendor">{{ host.hostname or "-" }}</span>
+                            <span class="map-ip">{{ host.ip }}</span>
+                            <span class="map-mac">{{ host.mac or "-" }}</span>
+                            <span class="map-vendor">{{ host.vendor or "-" }}</span>
+                            <span class="map-latency">{{ host.response_ms }} ms</span>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+
+                <div class="map-section">
+                    <h3>Unknown Devices</h3>
+                    {% for host in latest_scan.result.online %}
+                        {% if host.ip != config.gateway_ip and host.ip != config.host_ip and not host.hostname %}
+                        <div class="map-row-item map-item unknown {% if host.response_ms > 100 %}slow{% endif %}">
+                            <span class="map-vendor">-</span>
+                            <span class="map-ip">{{ host.ip }}</span>
+                            <span class="map-mac">{{ host.mac or "-" }}</span>
+                            <span class="map-vendor">{{ host.vendor or "-" }}</span>
+                            <span class="map-latency">{{ host.response_ms }} ms</span>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+
+                <div class="map-section">
+                    <h3>High Latency Devices</h3>
+                    <p>Devices above 100 ms response time.</p>
+                    {% for host in latest_scan.result.online %}
+                        {% if host.ip != config.gateway_ip and host.ip != config.host_ip and host.response_ms > 100 %}
+                        <div class="map-row-item map-item slow">
+                            <span class="map-vendor">{{ host.hostname or "-" }}</span>
+                            <span class="map-ip">{{ host.ip }}</span>
+                            <span class="map-mac">{{ host.mac or "-" }}</span>
+                            <span class="map-vendor">{{ host.vendor or "-" }}</span>
+                            <span class="map-latency">{{ host.response_ms }} ms</span>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p>No live scan has been run in this session.</p>
+                <p>Run a scan from the <strong>Live Network Scan</strong> tab first.</p>
+                {% endif %}
+            </section>
+        </section>
+    </main>
+
+    <script>
+        function showTab(tabName) {
+            const contents = document.querySelectorAll('.tab-content');
+            const buttons = document.querySelectorAll('.tab-button');
+
+            contents.forEach(item => item.classList.remove('active'));
+            buttons.forEach(item => item.classList.remove('active'));
+
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        function filterMap(type) {
+            const items = document.querySelectorAll('.map-item');
+
+            items.forEach(item => {
+                item.classList.remove('hidden');
+
+                if (type !== 'all' && !item.classList.contains(type)) {
+                    item.classList.add('hidden');
+                }
+            });
+        }
+    </script>
+</body>
+</html>

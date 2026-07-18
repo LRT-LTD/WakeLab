@@ -1,0 +1,45 @@
+# Local WakeLab configuration and environment files
+config.json
+.env
+.env.*
+
+# Runtime data
+var/
+database/
+scans/
+logs/
+backups/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Python environments and generated files
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Credentials and certificates
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+
+# Downloaded/build trees and private development artifacts
+nmap-*/
+nmap-*.tar.*
+project/
+*.before-*
+.agents/
+.codex/
+
+# Common temporary/editor files
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

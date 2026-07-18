@@ -1,0 +1,21 @@
+{
+  "app_name": "WakeLab",
+  "listen_host": "127.0.0.1",
+  "api_port": 8080,
+  "app_port": 8088,
+  "host_ip": null,
+  "gateway_ip": null,
+  "default_ping_ip": null,
+  "default_subnet": null,
+  "default_broadcast": null,
+  "default_wol_port": 9,
+  "data_dir": null,
+  "inventory_file": "wakelab-master-inventory.json",
+  "systemd_free": true,
+  "scan_mode": "live_on_demand",
+  "inventory_enabled": false,
+  "scan_threads": 64,
+  "resolve_hostnames": true,
+  "resolve_mac": true,
+  "resolve_vendor": true
+}
